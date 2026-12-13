@@ -3,14 +3,15 @@ import { createRoot } from "react-dom/client";
 import { motion } from "framer-motion";
 import { ShieldCheck, Car, Phone, CheckCircle2, ArrowRight, ArrowLeft, Lock, MapPin, BriefcaseBusiness, Home, FileSignature, Sparkles, Building2, Star, Zap } from "lucide-react";
 import "./styles.css";
+import Inventory from "./Inventory.jsx";
 
 const FORMSPREE_ENDPOINT = "https://formspree.io/f/meednzka";
 const steps = ["Contact", "Identity", "Address", "Employment", "Budget", "Vehicle", "Consent"];
 
-function App() {
+function App({ interestedVehicle = "" }) {
   const [step, setStep] = useState(0);
   const [submitted, setSubmitted] = useState(false);
-  const [formData, setFormData] = useState({});
+  const [formData, setFormData] = useState(interestedVehicle ? { interestedVehicle } : {});
   React.useEffect(() => {
   if (window.innerWidth < 768) {
     setTimeout(() => {
@@ -122,7 +123,10 @@ const nextStep = () => {
             <p className="tagline">Easy Auto Finance</p>
           </div>
         </div>
-        <a href="tel:+14372240801" className="call-link"><Phone size={16} /> Call now</a>
+        <div className="nav-actions">
+          <a href="#inventory" className="nav-link">Inventory</a>
+          <a href="tel:+14372240801" className="call-link"><Phone size={16} /> Call now</a>
+        </div>
       </nav>
 
       <main className="main">
@@ -210,8 +214,12 @@ function ContactStep({ formData, updateField }) {
   inputMode="numeric"
   autoComplete="tel"
   placeholder="(555) 555-5555"
-  value={form.phone}
-  onChange={...}
+  value={formData.phone || ""}
+  onChange={(e) => {
+    const d = e.target.value.replace(/\D/g, "").slice(0, 10);
+    const f = d.length > 6 ? `(${d.slice(0,3)}) ${d.slice(3,6)}-${d.slice(6)}` : d.length > 3 ? `(${d.slice(0,3)}) ${d.slice(3)}` : d;
+    updateField("phone", f);
+  }}
   required
 /></Field><Field label="Email address"><input required type="email" value={formData.email || ""} onChange={(e) => updateField("email", e.target.value)} placeholder="Email address" /></Field></div></div>;
 }
@@ -238,4 +246,17 @@ function ConsentStep({ formData, updateField }) {
   {" | "}
   <a href="/terms.html">Terms & Conditions</a>
 </p>
-createRoot(document.getElementById("root")).render(<App />);
+function Router() {
+  const [hash, setHash] = useState(window.location.hash);
+  React.useEffect(() => {
+    const onHash = () => { setHash(window.location.hash); window.scrollTo(0, 0); };
+    window.addEventListener("hashchange", onHash);
+    return () => window.removeEventListener("hashchange", onHash);
+  }, []);
+  if (hash.startsWith("#inventory")) return <Inventory />;
+  const m = hash.match(/^#apply=(.*)$/);
+  const vehicle = m ? decodeURIComponent(m[1]) : "";
+  return <App key={vehicle} interestedVehicle={vehicle} />;
+}
+
+createRoot(document.getElementById("root")).render(<Router />);
