@@ -87,6 +87,20 @@ def diagnose(html):
     print("-------------------")
 
 
+def probe():
+    """Show exactly how the site answers, for several address variants."""
+    for u in ["https://www.cardealsdirect.ca/used-cars/", "https://cardealsdirect.ca/used-cars/",
+              "https://www.cardealsdirect.ca/", "https://www.cardealsdirect.ca/robots.txt"]:
+        try:
+            r = requests.get(u, headers=HEADERS, timeout=30)
+            print(f"PROBE {u} -> status {r.status_code}, final url {r.url}, bytes {len(r.content)}")
+            print("  server:", r.headers.get("server"), "| content-type:", r.headers.get("content-type"),
+                  "| location:", r.headers.get("location"), "| redirects:", [h.status_code for h in r.history])
+            print("  body:", repr(r.text[:400]))
+        except Exception as e:
+            print(f"PROBE {u} -> ERROR {e!r}")
+
+
 def fetch_image(url):
     try:
         soup = BeautifulSoup(get(url), "html.parser")
@@ -113,6 +127,7 @@ def main():
         print(f"page {page}: {len(new)} new vehicles")
         if page == 1 and not new:
             diagnose(html)
+            probe()
         if not new:
             break
         found.update(new)
