@@ -6,6 +6,10 @@ import "./styles.css";
 import Inventory from "./Inventory.jsx";
 
 const FORMSPREE_ENDPOINT = "https://formspree.io/f/meednzka";
+// Google Sheet + email alerts. Paste your Apps Script "Web app" URL between the quotes (see setup steps).
+const SHEET_ENDPOINT = "https://script.google.com/macros/s/AKfycbxsmK4wFegrDurfmEs7_YX5hyVFVkfOMBTDd_U7dzHTQSrMhRGt_7TsZDGFpssmzGmc/exec";
+// Must match the SECRET in your Apps Script. Change it to any random word.
+const SHEET_SECRET = "Stallons";
 const steps = ["Contact", "Identity", "Address", "Employment", "Budget", "Vehicle", "Consent"];
 
 function App({ interestedVehicle = "" }) {
@@ -90,6 +94,16 @@ const nextStep = () => {
 
   const handleSubmit = async (e) => {
     e.preventDefault();
+    const payload = { source: "Auto Finance Website Lead", submittedAt: new Date().toISOString(), ...formData };
+    if (SHEET_ENDPOINT) {
+      // Copy of the lead to Google Sheets + email. Runs alongside Formspree so a failure here never blocks the customer.
+      fetch(SHEET_ENDPOINT, {
+        method: "POST",
+        mode: "no-cors",
+        headers: { "Content-Type": "text/plain;charset=utf-8" },
+        body: JSON.stringify({ ...payload, token: SHEET_SECRET }),
+      }).catch(() => {});
+    }
     try {
       const response = await fetch(FORMSPREE_ENDPOINT, {
         method: "POST",
