@@ -10,12 +10,38 @@ const FORMSPREE_ENDPOINT = "https://formspree.io/f/meednzka";
 const SHEET_ENDPOINT = "https://script.google.com/macros/s/AKfycbxsmK4wFegrDurfmEs7_YX5hyVFVkfOMBTDd_U7dzHTQSrMhRGt_7TsZDGFpssmzGmc/exec";
 // Must match the SECRET in your Apps Script. Change it to any random word.
 const SHEET_SECRET = "Stallons";
+// Optional: Google Analytics ID like "G-XXXXXXXXXX". Leave empty to skip.
+const GA_ID = "";
+
+const newLeadId = () =>
+  (window.crypto && crypto.randomUUID) ? crypto.randomUUID() : Date.now().toString(36) + Math.random().toString(36).slice(2);
+const track = (name) => { try { if (window.gtag) window.gtag("event", name); } catch {} };
 const steps = ["Contact", "Identity", "Address", "Employment", "Budget", "Vehicle", "Consent"];
 
 function App({ interestedVehicle = "" }) {
   const [step, setStep] = useState(0);
   const [submitted, setSubmitted] = useState(false);
   const [formData, setFormData] = useState(interestedVehicle ? { interestedVehicle } : {});
+  const [leadId] = useState(newLeadId);
+  React.useEffect(() => {
+    if (!GA_ID || window.gtag) return;
+    const sc = document.createElement("script");
+    sc.async = true; sc.src = `https://www.googletagmanager.com/gtag/js?id=${GA_ID}`;
+    document.head.appendChild(sc);
+    window.dataLayer = window.dataLayer || [];
+    window.gtag = function () { window.dataLayer.push(arguments); };
+    window.gtag("js", new Date()); window.gtag("config", GA_ID);
+  }, []);
+  // Sends the lead to Google Sheets + alerts. Runs alongside Formspree; a failure never blocks the customer.
+  const sendLead = (extra) => {
+    if (!SHEET_ENDPOINT || formData.website) return;   // "website" is the hidden spam-trap field
+    fetch(SHEET_ENDPOINT, {
+      method: "POST",
+      mode: "no-cors",
+      headers: { "Content-Type": "text/plain;charset=utf-8" },
+      body: JSON.stringify({ source: "Auto Finance Website Lead", ...formData, ...extra, leadId, token: SHEET_SECRET }),
+    }).catch(() => {});
+  };
   React.useEffect(() => {
   if (window.innerWidth < 768) {
     setTimeout(() => {
@@ -85,6 +111,8 @@ function App({ interestedVehicle = "" }) {
 
 const nextStep = () => {
   if (validateStep()) {
+    sendLead({ status: "Partial", lastStepCompleted: steps[step] });
+    if (step === 0) track("lead_started");
     setStep(step + 1);
   } else {
     alert("Please complete all required fields before continuing.");
@@ -94,16 +122,9 @@ const nextStep = () => {
 
   const handleSubmit = async (e) => {
     e.preventDefault();
-    const payload = { source: "Auto Finance Website Lead", submittedAt: new Date().toISOString(), ...formData };
-    if (SHEET_ENDPOINT) {
-      // Copy of the lead to Google Sheets + email. Runs alongside Formspree so a failure here never blocks the customer.
-      fetch(SHEET_ENDPOINT, {
-        method: "POST",
-        mode: "no-cors",
-        headers: { "Content-Type": "text/plain;charset=utf-8" },
-        body: JSON.stringify({ ...payload, token: SHEET_SECRET }),
-      }).catch(() => {});
-    }
+    if (formData.website) { setSubmitted(true); return; }   // bots that fill the hidden field get a fake success
+    const payload = { source: "Auto Finance Website Lead", submittedAt: new Date().toISOString(), leadId, ...formData };
+    sendLead({ status: "New", lastStepCompleted: "Submitted", submittedAt: payload.submittedAt });
     try {
       const response = await fetch(FORMSPREE_ENDPOINT, {
         method: "POST",
@@ -114,7 +135,7 @@ const nextStep = () => {
           ...formData,
         }),
       });
-      if (response.ok) setSubmitted(true);
+      if (response.ok) { setSubmitted(true); track("lead_submitted"); }
       else alert("Submission failed. Please try again or call 437-224-0801.");
     } catch {
       alert("Submission failed. Please try again or call 437-224-0801.");
@@ -180,6 +201,9 @@ const nextStep = () => {
         <motion.section initial={{ opacity: 0, x: 30 }} animate={{ opacity: 1, x: 0 }} transition={{ duration: 0.7 }} className="form-card">
           {!submitted ? (
             <form onSubmit={handleSubmit}>
+              <input type="text" name="website" tabIndex={-1} autoComplete="off" aria-hidden="true"
+                value={formData.website || ""} onChange={(e) => updateField("website", e.target.value)}
+                style={{ position: "absolute", left: "-9999px", width: 1, height: 1, opacity: 0 }} />
               <div className="progress-head">
                 <div><strong>{steps[step]}</strong><p>Step {step + 1} of {steps.length}</p></div>
                 <span>{progress}%</span>
@@ -196,6 +220,11 @@ const nextStep = () => {
                 {step === 6 && <ConsentStep formData={formData} updateField={updateField} />}
               </motion.div>
 
+              {step === 0 && (
+                <p className="legal-links" style={{ marginBottom: 12 }}>
+                  By continuing, you agree that IAM Approved may save the details you enter so we can contact you about your request. See our <a href="/privacy.html">Privacy Policy</a>.
+                </p>
+              )}
               <div className="buttons">
                 {step > 0 && <button type="button" className="btn secondary" onClick={prevStep}><ArrowLeft size={18} /> Back</button>}
                 {step < steps.length - 1 ? <button type="button" className="btn primary" onClick={nextStep}>Continue <ArrowRight size={18} /></button> : <button type="submit" className="btn primary">Submit Application</button>}
